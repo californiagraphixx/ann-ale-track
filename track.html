@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voom Live Ride Tracking</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body, html { height: 100%; width: 100%; background: #f8fafc; }
+    #map { height: 100%; width: 100%; }
+    .card {
+      position: fixed; bottom: 16px; left: 16px; right: 16px; z-index: 1000;
+      background: #ffffff; border-radius: 20px; padding: 18px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18); max-width: 480px; margin: 0 auto;
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .brand { font-size: 18px; font-weight: 800; color: #0f172a; }
+    .badge {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: #dcfce7; color: #166534; text-transform: uppercase;
+    }
+    .driver { font-size: 15px; font-weight: 700; color: #1e293b; margin-bottom: 4px; }
+    .car { font-size: 13px; color: #64748b; margin-bottom: 12px; }
+    .addr { font-size: 13px; color: #334155; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dot-green { color: #16a34a; font-weight: bold; margin-right: 6px; }
+    .dot-red { color: #ef4444; font-weight: bold; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="card">
+    <div class="top">
+      <div class="brand">Voom Live Ride</div>
+      <div id="status" class="badge">Loading...</div>
+    </div>
+    <div id="driver" class="driver">Connecting to live ride...</div>
+    <div id="car" class="car"></div>
+    <div class="addr"><span class="dot-green">●</span><span id="pickup">Loading pickup...</span></div>
+    <div class="addr"><span class="dot-red">■</span><span id="dest">Loading destination...</span></div>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const rideId = params.get('id');
+    const apiBase = 'https://yqpwxjmlkoiagthgjgij.supabase.co/functions/v1/track-ride';
+
+    const map = L.map('map').setView([18.4861, -69.9312], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+
+    const driverIcon = L.divIcon({
+      html: '<div style="background:#1e3a8a;color:#fff;width:32px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:16px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);">🚗</div>',
+      className: '', iconSize: [32, 32], iconAnchor: [16, 16]
+    });
+    let marker = null;
+    let pinsAdded = false;
+
+    async function refresh() {
+      if (!rideId) {
+        document.getElementById('status').textContent = 'Invalid Link';
+        document.getElementById('driver').textContent = 'Missing ride ID in link.';
+        return;
+      }
+      try {
+        const res = await fetch(apiBase + '?id=' + encodeURIComponent(rideId) + '&json=1');
+        if (!res.ok) {
+          document.getElementById('status').textContent = 'Not Found';
+          return;
+        }
+        const d = await res.json();
+        document.getElementById('status').textContent = d.status || 'Active';
+        document.getElementById('driver').textContent = d.driver_name || 'Voom Driver';
+        document.getElementById('car').textContent = (d.car_model || '') + (d.car_plate ? ' • ' + d.car_plate : '');
+        document.getElementById('pickup').textContent = d.pickup_address || '';
+        document.getElementById('dest').textContent = d.destination_address || '';
+
+        if (!pinsAdded) {
+          if (d.pickup_lat && d.pickup_lng) {
+            L.circleMarker([d.pickup_lat, d.pickup_lng], { radius: 8, color: '#16a34a', fillOpacity: 1 }).addTo(map).bindPopup('Pickup');
+          }
+          if (d.destination_lat && d.destination_lng) {
+            L.circleMarker([d.destination_lat, d.destination_lng], { radius: 8, color: '#ef4444', fillOpacity: 1 }).addTo(map).bindPopup('Destination');
+          }
+          pinsAdded = true;
+        }
+
+        if (d.driver_lat && d.driver_lng) {
+          if (!marker) {
+            marker = L.marker([d.driver_lat, d.driver_lng], { icon: driverIcon }).addTo(map);
+            map.setView([d.driver_lat, d.driver_lng], 15);
+          } else {
+            marker.setLatLng([d.driver_lat, d.driver_lng]);
+            map.panTo([d.driver_lat, d.driver_lng], { animate: true });
+          }
+        }
+      } catch (e) {}
+    }
+
+    refresh();
+    setInterval(refresh, 4000);
+  </script>
+</body>
+</html>
