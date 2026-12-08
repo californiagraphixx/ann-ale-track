@@ -54,6 +54,25 @@
     });
     let marker = null;
     let pinsAdded = false;
+    let routeDrawn = false;
+
+    async function drawRoute(d) {
+      if (routeDrawn || !d.pickup_lat || !d.pickup_lng || !d.destination_lat || !d.destination_lng) return;
+      routeDrawn = true;
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${d.pickup_lng},${d.pickup_lat};${d.destination_lng},${d.destination_lat}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const coords = data?.routes?.[0]?.geometry?.coordinates?.map(([lng, lat]) => [lat, lng]);
+        if (coords && coords.length > 1) {
+          const line = L.polyline(coords, { color: '#111827', weight: 5, opacity: 0.9 }).addTo(map);
+          map.fitBounds(line.getBounds(), { padding: [48, 48] });
+          return;
+        }
+      } catch (e) {}
+      const fallback = L.polyline([[d.pickup_lat, d.pickup_lng], [d.destination_lat, d.destination_lng]], { color: '#111827', weight: 4, dashArray: '6, 8', opacity: 0.8 }).addTo(map);
+      map.fitBounds(fallback.getBounds(), { padding: [48, 48] });
+    }
 
     async function refresh() {
       if (!rideId) {
@@ -82,6 +101,7 @@
             L.circleMarker([d.destination_lat, d.destination_lng], { radius: 8, color: '#ef4444', fillOpacity: 1 }).addTo(map).bindPopup('Destination');
           }
           pinsAdded = true;
+          drawRoute(d);
         }
 
         if (d.driver_lat && d.driver_lng) {
